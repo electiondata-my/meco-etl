@@ -199,6 +199,11 @@ def build_roll(path, grouping, state_filter, seat_dates):
     if roll_state:
         assert set(df.state) == {roll_state}, f"{path}: roll holds states {set(df.state)}"
 
+    # a roll with no polling-day allocation (e.g. one projected from a non-election roll by
+    # vr_project_roll.py) cannot tell early or postal voters apart, so voter type is left blank
+    if not duckdb.query(f"SELECT COUNT(pm) > 0 FROM read_parquet('{path}')").fetchone()[0]:
+        df[VOTERTYPE_COLS] = pd.NA
+
     # date each seat from its contest in the results; seats with no contest of this election
     # (DUN seats from a GE roll, e.g. Sabah DUNs at GE-15) take the election's main date
     contests = seat_dates[seat_dates.election == election]
@@ -225,6 +230,8 @@ def validate(df, label, grouping):
         "ethnic": list(ETHNIC_GROUPINGS[grouping]),
         "votertype": VOTERTYPE_COLS,
     }
+    if df[VOTERTYPE_COLS].isna().all(axis=None):
+        del groups["votertype"]
     for name, cols in groups.items():
         bad = (df[cols].sum(axis=1) != df.voters_total).sum()
         assert not bad, f"[{label}] {bad} seats where {name} totals != voters_total"
@@ -252,6 +259,7 @@ def make_seat_info():
             print(f"  {os.path.basename(roll)}: {len(df):,.0f} seats")
 
         out = pd.concat(frames, ignore_index=True)
+        out[VOTERTYPE_COLS] = out[VOTERTYPE_COLS].astype("Int64")
         out["is_dun"] = ~out.seat.str.startswith("P.")
         out = (
             out.sort_values(["date", "election", "is_dun", "state", "seat"],
