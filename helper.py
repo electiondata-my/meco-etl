@@ -215,6 +215,37 @@ def upload_single(
         return source_file, False, f"FAILURE: {bucket}/{source_file}\n\n{e}"
 
 
+def drop_unchanged(client, bucket, files_to_upload):
+    """Drop files whose bytes already match the object in the bucket.
+
+    Compares each local file's MD5 to the object's ETag, listing only under the keys'
+    common prefix. Multipart uploads (files above the multipart threshold) have ETags
+    that are not an MD5, so they never match and are always kept.
+
+    Args:
+        client: S3/R2 client
+        bucket: S3/R2 bucket
+        files_to_upload: List of tuples (source_file, cloud_file)
+
+    Returns:
+        list: the (source_file, cloud_file) tuples that are new or changed
+    """
+    files_to_upload = list(files_to_upload)
+    if not files_to_upload:
+        return files_to_upload
+    prefix = os.path.commonprefix([cloud for _, cloud in files_to_upload])
+    etags = {}
+    for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix):
+        for obj in page.get("Contents", []):
+            etags[obj["Key"]] = obj["ETag"].strip('"')
+    changed = [(s, c) for s, c in files_to_upload if etags.get(c) != _md5_file(s)]
+    print(
+        f"{len(changed):,.0f} of {len(files_to_upload):,.0f} files new or changed; "
+        f"skipping {len(files_to_upload) - len(changed):,.0f} unchanged"
+    )
+    return changed
+
+
 def upload_bulk(
     client=None,
     bucket=None,
@@ -222,9 +253,12 @@ def upload_bulk(
     max_workers=50,
     content_type="application/json",
     retry_passes=3,
+    skip_unchanged=True,
 ):
     """Upload multiple files to S3/R2 in parallel.
 
+    By default, files whose bytes already match the bucket are skipped, so a full
+    rebuild after a small upstream fix only uploads what actually changed.
     Files that fail the parallel pass are retried one at a time, with a growing pause
     between passes. Anything still failing after that raises, so a partial upload
     can't finish silently.
@@ -236,13 +270,17 @@ def upload_bulk(
         max_workers: Maximum number of workers
         content_type: Content type of the files
         retry_passes: Number of sequential retry passes for failed files
+        skip_unchanged: Skip files identical to the object already in the bucket
 
     Returns:
-        list: the (source_file, cloud_file) tuples, all uploaded successfully
+        list: the (source_file, cloud_file) tuples uploaded in this call (unchanged
+            files that were skipped are left out)
 
     Raises:
         RuntimeError: if any file still fails after all retry passes
     """
+    if skip_unchanged:
+        files_to_upload = drop_unchanged(client, bucket, files_to_upload)
     failed = {}
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         future_to_file = {
