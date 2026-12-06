@@ -4,6 +4,8 @@ ETL scripts for data assets serving the internal site (`internal.electiondata.my
 
 All scripts read from upstream parquets in `PATH_RESULTS_HEADLINE` (set in `.env`) and write into local staging folders that mirror the R2 bucket structure. Upload functions push the staged files to R2 and purge the Cloudflare cache.
 
+Uploads skip files that haven't changed. Before uploading, `helper.upload_bulk` compares each local file's MD5 with the object's ETag in R2 and uploads only new or changed files, so a full rebuild after a small upstream fix pushes only what the fix touched. The check takes about 5 seconds per 10,000 files. Files over 25 MB are uploaded in parts, which gives them ETags that aren't MD5s, so they're always uploaded. Excel files also always upload, because each rebuild writes a new timestamp into them. Pass `skip_unchanged=False` to `upload_bulk` to force a full upload.
+
 ---
 
 ## Run order
@@ -136,7 +138,7 @@ Generates catalogue JSON entries for the headline results datasets published to 
 ### Utilities
 
 #### `helper.py`
-Shared utilities: `write_parquet`, R2 client setup, bulk upload/copy, Cloudflare cache purge, the lake freshness manifest (`write_lake_manifest`), slug generation, and column schema constants.
+Shared utilities: `write_parquet`, R2 client setup, bulk upload (skipping unchanged files) and copy, Cloudflare cache purge, the lake freshness manifest (`write_lake_manifest`), slug generation, and column schema constants.
 
 ---
 
@@ -167,7 +169,7 @@ Shared utilities: `write_parquet`, R2 client setup, bulk upload/copy, Cloudflare
 
 `helper.write_lake_manifest(client, bucket, uploaded)` is the only writer. It runs once at the end of a script, after every lake upload in that run has succeeded. The manifest is written **last** because the MCP server treats a new manifest as "this set of files is complete". If it were written earlier, the server could load a mix of old and new files mid-run.
 
-`uploaded` is the list of `(local_path, r2_key)` pairs the run uploaded; `upload_bulk` returns this list. The helper then:
+`uploaded` is the list of `(local_path, r2_key)` pairs the run uploaded; `upload_bulk` returns this list. Files `upload_bulk` skipped as unchanged aren't in it, so their entries keep their old `updated_at`. The helper then:
 
 1. **Merges:** reads the live manifest from the bucket (or starts empty). It refreshes the entries for core parquets uploaded in this run and keeps all other entries, so scripts that write different folders share one manifest. There is no local copy; the bucket version is the only one.
 2. **Checks this run's files:** lists the bucket. If any core parquet uploaded in this run is missing, or its live size differs from the local file, it raises and leaves the old manifest untouched.
