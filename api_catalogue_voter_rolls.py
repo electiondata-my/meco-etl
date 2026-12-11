@@ -43,6 +43,7 @@ FORMAT_EXTS = {"parquet": ".parquet", "csv": ".csv"}
 # Rolls published after the template's last_updated carry their own date
 LAST_UPDATED = {
     "voter-roll-anonymised-mlk-se16": "2026-11-14",
+    "voter-roll-anonymised-swk-se13": "2026-12-12",
 }
 
 VR_LEVELS = [

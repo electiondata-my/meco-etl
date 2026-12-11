@@ -248,7 +248,6 @@ def make_seats():
         "-johor": (f"{PATH_VR}jhr_se16_2026.parquet", 2026),
         "-negeri-sembilan": (f"{PATH_VR}nsn_se16_2026.parquet", 2026),
         "-melaka": (f"{PATH_VR}mlk_se16_2026.parquet", 2026),
-        # projected from the June 2026 DPI onto SPR's SE-13 totals (vr_project_roll.py)
         "-sarawak": (f"{PATH_VR}swk_se13_2026.parquet", 2026),
     }
 

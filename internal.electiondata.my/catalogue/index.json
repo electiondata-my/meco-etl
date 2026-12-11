@@ -1287,6 +1287,12 @@
             ],
             "Sarawak State Elections": [
                 {
+                    "id": "voter-roll-anonymised-swk-se13",
+                    "title": "Sarawak SE-13: Anonymised Voter Roll",
+                    "description": "Anonymised individual-level voter roll detailing the 2,058,781 voters eligible to vote in the 13th Sarawak State Election (2026).",
+                    "data_as_of": "2026-12-12"
+                },
+                {
                     "id": "voter-roll-anonymised-swk-se12",
                     "title": "Sarawak SE-12: Anonymised Voter Roll",
                     "description": "Anonymised individual-level voter roll detailing the 1,252,014 voters eligible to vote in the 12th Sarawak State Election (2021).",
