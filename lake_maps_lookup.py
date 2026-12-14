@@ -81,7 +81,7 @@ def read_maps(con):
 
 def build_lookup(con):
     """Return the lookup: one row per state x level x run of elections on the same delimitation."""
-    delims_csv = pd.read_csv(DELIMS_TO_ELECTIONS, dtype=str)  # noqa: F841 (read by DuckDB below)
+    con.register("delims_csv", pd.read_csv(DELIMS_TO_ELECTIONS, dtype=str))
     con.execute(f"""
         CREATE TABLE contests AS
         SELECT DISTINCT date, election, state, seat,

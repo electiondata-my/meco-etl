@@ -97,7 +97,7 @@ def make_seats():
     ][["election_name", "state"]].drop_duplicates()
     in_lineage = ff[["election_name", "state"]].drop_duplicates()
     missing = completed.merge(in_lineage, how="left", indicator=True)
-    missing = missing[missing._merge == "left_only"]
+    missing = missing[missing["_merge"] == "left_only"]
     assert missing.empty, (
         "Completed elections absent from lineage/filter.parquet -- add them to "
         "delims_to_elections.csv and rerun api_seats_lineage.py: "
