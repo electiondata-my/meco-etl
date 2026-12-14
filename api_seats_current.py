@@ -89,6 +89,21 @@ def make_seats():
     ff.current_seat = ff.current_seat.apply(generate_slug)
     ff.seat = ff.seat + ", " + ff.state
 
+    # every completed main election must be in the lineage filter, or its results silently drop
+    # off the seat pages once they stop being pending; this happens when delims_to_elections.csv
+    # gains a row but api_seats_lineage.py is not rerun
+    completed = sf[
+        (sf.election_name != "By-Election") & ~sf.election_name.isin(_pending_elections)
+    ][["election_name", "state"]].drop_duplicates()
+    in_lineage = ff[["election_name", "state"]].drop_duplicates()
+    missing = completed.merge(in_lineage, how="left", indicator=True)
+    missing = missing[missing._merge == "left_only"]
+    assert missing.empty, (
+        "Completed elections absent from lineage/filter.parquet -- add them to "
+        "delims_to_elections.csv and rerun api_seats_lineage.py: "
+        f"{sorted(zip(missing.election_name, missing.state))}"
+    )
+
     # add dates to ff to prepare for by-elections (where seat-election is not unique)
     len_before = len(ff)
     ff = pd.merge(ff, sf[["election_name", "state", "seat", "date"]], how="left")
